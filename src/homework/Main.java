@@ -1,6 +1,9 @@
 package homework;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -19,10 +22,12 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.sql.SQLException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -30,10 +35,16 @@ import java.util.function.Function;
 /** 课程作业与截止日期管理系统的主窗口。 */
 public class Main extends Application {
     private static final DateTimeFormatter DEADLINE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy年M月d日  EEEE", Locale.CHINA);
     private static final String ALL_COURSES = "全部课程";
     private static final String ALL_STATUSES = "全部状态";
 
-    private final VBox overview = new VBox(18);
+    private final Label date = new Label();
+    private final Label totalCount = new Label();
+    private final Label unfinishedCount = new Label();
+    private final Label completedCount = new Label();
+    private final Label overdueCount = new Label();
+    private LocalDateTime currentTime;
     private final ObservableList<Homework> homeworkList = FXCollections.observableArrayList();
     private final FilteredList<Homework> filteredList = new FilteredList<>(homeworkList);
     private final TableView<Homework> table = new TableView<>();
@@ -61,7 +72,6 @@ public class Main extends Application {
     /** 上方显示概览，中间展示作业，下方集中放置操作按钮。 */
     @Override
     public void start(Stage stage) {
-        LocalDateTime now = LocalDateTime.now();
         try {
             dao.initDatabase();
             homeworkList.setAll(dao.getAllHomework());
@@ -71,14 +81,16 @@ public class Main extends Application {
             return;
         }
 
+        currentTime = LocalDateTime.now();
         BorderPane root = new BorderPane();
         root.getStyleClass().add("main-window");
-        overview.getChildren().setAll(createHeader(now), createStatistics());
+        VBox overview = new VBox(18, createHeader(), createStatistics());
         BorderPane.setMargin(overview, new Insets(0, 0, 16, 0));
         root.setTop(overview);
         root.setCenter(new VBox(createToolbar(), createTable()));
         VBox.setVgrow(table, Priority.ALWAYS);
         root.setBottom(createActions());
+        refreshTime(currentTime);
 
         Scene scene = new Scene(root, 960, 626);
         var stylesheet = Main.class.getResource("main.css");
@@ -90,10 +102,30 @@ public class Main extends Application {
         stage.setMinHeight(510);
         stage.setScene(scene);
         stage.show();
+        startRefreshTimer(stage);
+    }
+
+    /** 到期提醒只依赖当前时间和内存中的作业，无需每分钟重新查询数据库。 */
+    private void startRefreshTimer(Stage stage) {
+        Timeline timer = new Timeline(new KeyFrame(Duration.minutes(1),
+                event -> refreshTime(LocalDateTime.now())));
+        timer.setCycleCount(Timeline.INDEFINITE);
+        stage.setOnHidden(event -> timer.stop());
+        // 作业时间精确到分钟。首次刷新对齐下一分钟，之后每隔一分钟刷新。
+        timer.playFrom(Duration.seconds(LocalDateTime.now().getSecond()));
+    }
+
+    /** 同一轮刷新共用一个时间点，避免时间刚好跨过截止点时各处显示不一致。 */
+    void refreshTime(LocalDateTime now) {
+        currentTime = now;
+        date.setText(now.format(DATE_FORMAT));
+        updateStatistics();
+        filterHomework();
+        table.refresh();
     }
 
     /** 菜单与界面上的同名操作共用处理方法。 */
-    private HBox createHeader(LocalDateTime now) {
+    private HBox createHeader() {
         Label title = new Label("我的作业");
         title.getStyleClass().add("title");
         MenuItem byCourse = new MenuItem("按课程筛选");
@@ -106,38 +138,45 @@ public class Main extends Application {
         reset.setOnAction(event -> clearFilters());
         MenuButton view = new MenuButton("查看与筛选", null, byCourse, byStatus, byDeadline, reset);
 
-        Label date = new Label(now.format(DateTimeFormatter.ofPattern("yyyy年M月d日  EEEE", Locale.CHINA)));
         date.getStyleClass().add("date");
         HBox header = new HBox(12, title, taskMenu, view, spacer(), date);
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
     }
 
-    /** 概览始终统计全部作业。已逾期的作业也属于待完成。 */
     private HBox createStatistics() {
+        HBox unfinished = statistic("待完成", unfinishedCount, "orange", "M12 3 A9 9 0 1 1 11.99 3 M12 7 V12 L15 14");
+        Tooltip.install(unfinished, new Tooltip("包含所有未完成作业，包括即将截止和已逾期的作业"));
+        return new HBox(14,
+                statistic("全部作业", totalCount, "blue", "M5 3 H19 V21 H5 Z M9 8 H15 M9 12 H15 M9 16 H13"),
+                unfinished,
+                statistic("已完成", completedCount, "green", "M12 3 A9 9 0 1 1 11.99 3 M8 12 L11 15 L16 9"),
+                statistic("已逾期", overdueCount, "red", "M12 3 A9 9 0 1 1 11.99 3 M12 7 V13 M12 16 V16.2"));
+    }
+
+    /** 概览始终统计全部作业。已逾期的作业也属于待完成。 */
+    private void updateStatistics() {
         int completed = 0;
         int overdue = 0;
         for (Homework homework : homeworkList) {
             if (homework.isCompleted()) {
                 completed++;
-            } else if ("已逾期".equals(homework.getStatus())) {
+            } else if ("已逾期".equals(homework.getStatus(currentTime))) {
                 overdue++;
             }
         }
         int total = homeworkList.size();
-        return new HBox(14,
-                statistic("全部作业", total, "blue", "M5 3 H19 V21 H5 Z M9 8 H15 M9 12 H15 M9 16 H13"),
-                statistic("待完成", total - completed, "orange", "M12 3 A9 9 0 1 1 11.99 3 M12 7 V12 L15 14"),
-                statistic("已完成", completed, "green", "M12 3 A9 9 0 1 1 11.99 3 M8 12 L11 15 L16 9"),
-                statistic("已逾期", overdue, "red", "M12 3 A9 9 0 1 1 11.99 3 M12 7 V13 M12 16 V16.2"));
+        totalCount.setText(String.valueOf(total));
+        unfinishedCount.setText(String.valueOf(total - completed));
+        completedCount.setText(String.valueOf(completed));
+        overdueCount.setText(String.valueOf(overdue));
     }
 
-    private HBox statistic(String name, int count, String color, String path) {
+    private HBox statistic(String name, Label number, String color, String path) {
         SVGPath icon = new SVGPath();
         icon.setContent(path);
         Label symbol = new Label("", icon);
         symbol.getStyleClass().addAll("symbol", color);
-        Label number = new Label(String.valueOf(count));
         number.getStyleClass().add("number");
         Label caption = new Label(name);
         caption.setMaxWidth(Double.MAX_VALUE);
@@ -154,32 +193,40 @@ public class Main extends Application {
         courseFilter.setAccessibleText("课程筛选");
         statusFilter.setAccessibleText("状态筛选");
         refreshCourses();
-        statusFilter.getItems().addAll(ALL_STATUSES, "未完成", "已完成", "已逾期", "即将截止");
+        statusFilter.getItems().addAll(ALL_STATUSES, "未完成", "已逾期", "即将截止", "待完成", "已完成");
         clearFilters();
         courseFilter.setOnAction(event -> filterHomework());
         statusFilter.setOnAction(event -> filterHomework());
 
         Label heading = new Label("作业列表");
         heading.getStyleClass().add("heading");
-        Label preview = new Label("关闭后不保存");
-        preview.getStyleClass().add("preview");
+        Label count = new Label();
+        count.textProperty().bind(Bindings.size(filteredList).asString("%d 项"));
+        count.getStyleClass().add("result-count");
         Button reset = new Button("重置");
         reset.setOnAction(event -> clearFilters());
-        HBox toolbar = new HBox(12, heading, preview, spacer(), courseFilter, statusFilter, reset);
+        HBox toolbar = new HBox(12, heading, count, spacer(), courseFilter, statusFilter, reset);
         toolbar.getStyleClass().add("toolbar");
         return toolbar;
     }
 
     /** 课程与状态同时匹配才显示，筛选不会移除原集合中的作业。 */
     private void filterHomework() {
+        Homework selected = table.getSelectionModel().getSelectedItem();
         String course = courseFilter.getValue();
         String status = statusFilter.getValue();
         filteredList.setPredicate(homework -> {
             boolean matchesCourse = ALL_COURSES.equals(course) || homework.getCourseName().equals(course);
-            boolean matchesStatus = ALL_STATUSES.equals(status) || homework.getStatus().equals(status)
+            boolean matchesStatus = ALL_STATUSES.equals(status) || homework.getStatus(currentTime).equals(status)
                     || ("未完成".equals(status) && !homework.isCompleted());
             return matchesCourse && matchesStatus;
         });
+        // 刷新筛选条件后，避免原行消失时误选同一位置的另一条作业。
+        if (selected != null && filteredList.contains(selected)) {
+            table.getSelectionModel().select(selected);
+        } else {
+            table.getSelectionModel().clearSelection();
+        }
     }
 
     private void clearFilters() {
@@ -193,19 +240,35 @@ public class Main extends Application {
         table.getSortOrder().add(deadlineColumn);
     }
 
-    /** 用排序视图承接表头点击事件，保留原始示例的顺序。 */
-    private TableView<Homework> createTable() {
+    /** 始终把未完成作业放在前面。组内默认按截止时间排序，时间相同则按编号排序。 */
+    private void configureSorting() {
         SortedList<Homework> sortedList = new SortedList<>(filteredList);
-        sortedList.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sortedList);
+        table.setSortPolicy(view -> {
+            Comparator<Homework> order = Comparator.comparing(Homework::isCompleted);
+            // 用户点击表头时，只改变各组内部的排序方式。
+            if (view.getComparator() != null) {
+                order = order.thenComparing(view.getComparator());
+            }
+            sortedList.setComparator(order.thenComparing(Homework::getDeadline).thenComparingInt(Homework::getId));
+            return true;
+        });
+        sortByDeadline();
+    }
+
+    private TableView<Homework> createTable() {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
-        table.setPlaceholder(new Label("没有符合筛选条件的作业"));
+        Label empty = new Label();
+        empty.textProperty().bind(Bindings.when(Bindings.isEmpty(homeworkList))
+                .then("暂无作业，点击“添加作业”开始记录").otherwise("没有符合筛选条件的作业"));
+        table.setPlaceholder(empty);
         table.getColumns().add(createColumn("课程名称", 200, Homework::getCourseName));
         table.getColumns().add(createColumn("作业名称", 295, Homework::getTitle));
         table.getColumns().add(deadlineColumn);
-        TableColumn<Homework, String> status = createColumn("作业状态", 155, Homework::getStatus);
+        TableColumn<Homework, String> status = createColumn("作业状态", 155, homework -> homework.getStatus(currentTime));
         status.setCellFactory(column -> createStatusCell());
         table.getColumns().add(status);
+        configureSorting();
 
         table.setRowFactory(view -> {
             TableRow<Homework> row = new TableRow<>();
@@ -294,9 +357,8 @@ public class Main extends Application {
             showDatabaseError("已保存，但列表刷新失败，请重新打开程序", e);
             return;
         }
-        overview.getChildren().set(1, createStatistics());
         refreshCourses();
-        filterHomework();
+        refreshTime(LocalDateTime.now());
         table.getSelectionModel().clearSelection();
         if (target == null) return;
         // 重新查询后对象已更换，按数据库主键恢复选择。
