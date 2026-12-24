@@ -23,6 +23,7 @@ import javafx.stage.Stage;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 
@@ -32,6 +33,7 @@ public class Main extends Application {
     private static final String ALL_COURSES = "全部课程";
     private static final String ALL_STATUSES = "全部状态";
 
+    private final VBox overview = new VBox(18);
     private final ObservableList<Homework> homeworkList = FXCollections.observableArrayList();
     private final FilteredList<Homework> filteredList = new FilteredList<>(homeworkList);
     private final TableView<Homework> table = new TableView<>();
@@ -54,7 +56,7 @@ public class Main extends Application {
 
         BorderPane root = new BorderPane();
         root.getStyleClass().add("main-window");
-        VBox overview = new VBox(18, createHeader(now), createStatistics());
+        overview.getChildren().setAll(createHeader(now), createStatistics());
         BorderPane.setMargin(overview, new Insets(0, 0, 16, 0));
         root.setTop(overview);
         root.setCenter(new VBox(createToolbar(), createTable()));
@@ -143,16 +145,11 @@ public class Main extends Application {
         return card;
     }
 
-    /** 课程下拉框从示例作业中提取课程名，同一课程只显示一次。 */
+    /** 课程下拉框从当前作业中提取课程名，同一课程只显示一次。 */
     private HBox createToolbar() {
         courseFilter.setAccessibleText("课程筛选");
         statusFilter.setAccessibleText("状态筛选");
-        courseFilter.getItems().add(ALL_COURSES);
-        for (Homework homework : homeworkList) {
-            if (!courseFilter.getItems().contains(homework.getCourseName())) {
-                courseFilter.getItems().add(homework.getCourseName());
-            }
-        }
+        refreshCourses();
         statusFilter.getItems().addAll(ALL_STATUSES, "未完成", "已完成", "已逾期", "即将截止");
         clearFilters();
         courseFilter.setOnAction(event -> filterHomework());
@@ -160,7 +157,7 @@ public class Main extends Application {
 
         Label heading = new Label("作业列表");
         heading.getStyleClass().add("heading");
-        Label preview = new Label("只读示例");
+        Label preview = new Label("关闭后不保存");
         preview.getStyleClass().add("preview");
         Button reset = new Button("重置");
         reset.setOnAction(event -> clearFilters());
@@ -255,18 +252,87 @@ public class Main extends Application {
         };
     }
 
-    /** 第三阶段只展示示例。写入操作等第四阶段接入表单后再启用。 */
+    private List<String> courses() {
+        return homeworkList.stream().map(Homework::getCourseName).distinct().toList();
+    }
+
+    private void refreshCourses() {
+        String previous = courseFilter.getValue();
+        var names = courses();
+        courseFilter.getItems().setAll(ALL_COURSES);
+        courseFilter.getItems().addAll(names);
+        courseFilter.setValue(names.contains(previous) ? previous : ALL_COURSES);
+    }
+
+    private void refreshAfterChange(Homework changed) {
+        overview.getChildren().set(1, createStatistics());
+        refreshCourses();
+        filterHomework();
+        table.getSelectionModel().clearSelection();
+        if (changed != null && filteredList.contains(changed)) {
+            table.getSelectionModel().select(changed);
+            table.scrollTo(changed);
+        }
+    }
+
+    private void editHomework(Homework original) {
+        int id = original == null ? homeworkList.stream().mapToInt(Homework::getId).max().orElse(0) + 1
+                : original.getId();
+        new HomeworkDialog(table.getScene().getWindow(), courses(), original, id).showAndWait().ifPresent(saved -> {
+            if (original == null) {
+                homeworkList.add(saved);
+                if (!filteredList.contains(saved)) {
+                    clearFilters();
+                }
+            } else {
+                homeworkList.set(homeworkList.indexOf(original), saved);
+            }
+            refreshAfterChange(saved);
+        });
+    }
+
+    private void deleteHomework(Homework selected) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.initOwner(table.getScene().getWindow());
+        confirm.setTitle("删除作业");
+        confirm.setHeaderText("确定删除《" + selected.getTitle() + "》吗？");
+        confirm.setContentText(selected.getCourseName() + "　" + selected.getDeadline().format(DEADLINE_FORMAT));
+        if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+            homeworkList.remove(selected);
+            refreshAfterChange(null);
+        }
+    }
+
+    private void toggleCompleted(Homework selected) {
+        selected.setCompleted(!selected.isCompleted());
+        // 普通 Java 对象没有属性通知，重新设置列表项以更新排序和筛选。
+        homeworkList.set(homeworkList.indexOf(selected), selected);
+        table.refresh();
+        refreshAfterChange(selected);
+    }
+
     private HBox createActions() {
-        Button detailsButton = new Button("查看详情");
-        detailsButton.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
-        detailsButton.setOnAction(event -> showDetails());
-        detailsButton.getStyleClass().add("primary");
+        var selection = table.getSelectionModel().selectedItemProperty();
         HBox actions = new HBox(12);
-        addAction(actions, detailsButton);
+        Button details = new Button("查看详情");
+        details.setOnAction(event -> showDetails());
+        details.disableProperty().bind(selection.isNull());
+        addAction(actions, details);
         taskMenu.getItems().add(new SeparatorMenuItem());
-        for (String name : new String[]{"添加作业", "修改作业", "删除作业", "标记完成"}) {
-            Button button = new Button(name);
-            button.setDisable(true);
+        Button add = new Button("添加作业");
+        add.getStyleClass().add("primary");
+        add.setOnAction(event -> editHomework(null));
+        addAction(actions, add);
+        Button edit = new Button("修改作业");
+        edit.setOnAction(event -> editHomework(selection.get()));
+        Button delete = new Button("删除作业");
+        delete.setOnAction(event -> deleteHomework(selection.get()));
+        Button toggle = new Button("标记完成");
+        selection.addListener((obs, old, item) ->
+                toggle.setText(item != null && item.isCompleted() ? "恢复未完成" : "标记完成"));
+        toggle.setOnAction(event -> toggleCompleted(selection.get()));
+        for (Button button : List.of(edit, delete, toggle)) {
+            button.disableProperty().bind(selection.isNull());
             addAction(actions, button);
         }
         Label hint = new Label("双击作业查看详情");
@@ -279,7 +345,8 @@ public class Main extends Application {
     /** 让菜单项和对应的按钮保持相同的可用状态与行为。 */
     private void addAction(HBox actions, Button button) {
         actions.getChildren().add(button);
-        MenuItem item = new MenuItem(button.getText());
+        MenuItem item = new MenuItem();
+        item.textProperty().bind(button.textProperty());
         item.disableProperty().bind(button.disabledProperty());
         item.setOnAction(event -> button.fire());
         taskMenu.getItems().add(item);
