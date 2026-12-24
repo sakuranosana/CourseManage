@@ -5,6 +5,7 @@ cd /d "%~dp0"
 
 if /i "%~1"=="test" goto test
 
+if not defined PATH_TO_FX set "PATH_TO_FX=%~dp0lib\javafx"
 if not exist "%PATH_TO_FX%\javafx.controls.jar" (
     echo 请将 PATH_TO_FX 设置为 JavaFX SDK 的 lib 目录。
     goto failed
@@ -24,9 +25,11 @@ if errorlevel 1 goto failed
 exit /b 0
 
 :test
-javac -encoding UTF-8 -d out src\homework\Homework.java test\homework\HomeworkTest.java
+javac -encoding UTF-8 -cp "lib/*" -d out src\homework\Homework.java src\homework\HomeworkDAO.java test\homework\HomeworkTest.java test\homework\HomeworkDAOTest.java
 if errorlevel 1 exit /b 1
 java -Dstdout.encoding=UTF-8 -cp out homework.HomeworkTest
+if errorlevel 1 exit /b 1
+java -cp "out;lib/*" homework.HomeworkDAOTest
 exit /b %errorlevel%
 
 :failed
