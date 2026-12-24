@@ -53,12 +53,12 @@
     -fx-stroke-line-cap: round;
     -fx-stroke-line-join: round;
 }
-.badge, .result-count {
+.badge, .preview {
     -fx-font-size: 13px;
     -fx-padding: 3 10;
     -fx-background-radius: 5;
 }
-.result-count { -fx-background-color: #f0f3f8; -fx-text-fill: #596b86; }
+.preview { -fx-background-color: #f0f3f8; -fx-text-fill: #596b86; }
 .blue { -fx-text-fill: #225aca; -fx-background-color: #e9f0ff; }
 .red { -fx-text-fill: #bf3841; -fx-background-color: #ffebed; }
 .orange { -fx-text-fill: #aa5408; -fx-background-color: #fff1d9; }
