@@ -22,7 +22,7 @@ import javafx.stage.Stage;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -43,6 +43,16 @@ public class Main extends Application {
     private final TableColumn<Homework, String> deadlineColumn = createColumn(
             "截止时间", 235, homework -> homework.getDeadline().format(DEADLINE_FORMAT));
 
+    private final HomeworkDAO dao;
+
+    public Main() {
+        this(new HomeworkDAO());
+    }
+
+    Main(HomeworkDAO dao) {
+        this.dao = dao;
+    }
+
     /** 启动 JavaFX，由框架调用 start 方法创建主窗口。 */
     public static void main(String[] args) {
         launch(args);
@@ -52,7 +62,14 @@ public class Main extends Application {
     @Override
     public void start(Stage stage) {
         LocalDateTime now = LocalDateTime.now();
-        loadSampleHomework(now);
+        try {
+            dao.initDatabase();
+            homeworkList.setAll(dao.getAllHomework());
+        } catch (SQLException e) {
+            showDatabaseError("无法打开作业数据库", e);
+            javafx.application.Platform.exit();
+            return;
+        }
 
         BorderPane root = new BorderPane();
         root.getStyleClass().add("main-window");
@@ -73,19 +90,6 @@ public class Main extends Application {
         stage.setMinHeight(510);
         stage.setScene(scene);
         stage.show();
-    }
-
-    /** 截止时间相对启动时间设置，保证每次演示都能看到四种状态。 */
-    private void loadSampleHomework(LocalDateTime now) {
-        var today = now.toLocalDate();
-        homeworkList.setAll(
-                new Homework(1, "高等数学", "第三章课后习题", today.minusDays(1).atTime(18, 0), "完成第 1 至 8 题", false),
-                new Homework(2, "Java程序设计", "实验二：类与对象", now.plusHours(6).truncatedTo(ChronoUnit.HOURS),
-                        "提交源代码和实验报告", false),
-                new Homework(3, "大学英语", "Unit 4 英语作文", today.plusDays(2).atTime(20, 0), "不少于 150 词", false),
-                new Homework(4, "数据结构", "单链表的基本操作", today.plusDays(4).atTime(23, 59), "实现插入、查找和删除", false),
-                new Homework(5, "Java程序设计", "课程设计选题报告", today.minusDays(2).atTime(12, 0), "已提交电子版", true)
-        );
     }
 
     /** 菜单与界面上的同名操作共用处理方法。 */
@@ -264,30 +268,55 @@ public class Main extends Application {
         courseFilter.setValue(names.contains(previous) ? previous : ALL_COURSES);
     }
 
-    private void refreshAfterChange(Homework changed) {
+    private void showDatabaseError(String message, SQLException error) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle("数据库错误");
+        alert.setHeaderText(message);
+        alert.setContentText(error.getMessage());
+        alert.showAndWait();
+    }
+
+    @FunctionalInterface
+    private interface Change {
+        void run() throws SQLException;
+    }
+
+    private void saveAndReload(Change change, Homework target, boolean added) {
+        try {
+            change.run();
+        } catch (SQLException e) {
+            showDatabaseError("作业保存失败", e);
+            return;
+        }
+        try {
+            homeworkList.setAll(dao.getAllHomework());
+        } catch (SQLException e) {
+            showDatabaseError("已保存，但列表刷新失败，请重新打开程序", e);
+            return;
+        }
         overview.getChildren().set(1, createStatistics());
         refreshCourses();
         filterHomework();
         table.getSelectionModel().clearSelection();
-        if (changed != null && filteredList.contains(changed)) {
-            table.getSelectionModel().select(changed);
-            table.scrollTo(changed);
-        }
+        if (target == null) return;
+        // 重新查询后对象已更换，按数据库主键恢复选择。
+        homeworkList.stream().filter(h -> h.getId() == target.getId()).findFirst().ifPresent(row -> {
+            if (added && !filteredList.contains(row)) clearFilters();
+            if (filteredList.contains(row)) {
+                table.getSelectionModel().select(row);
+                table.scrollTo(row);
+            }
+        });
     }
 
     private void editHomework(Homework original) {
-        int id = original == null ? homeworkList.stream().mapToInt(Homework::getId).max().orElse(0) + 1
-                : original.getId();
+        int id = original == null ? 0 : original.getId();
         new HomeworkDialog(table.getScene().getWindow(), courses(), original, id).showAndWait().ifPresent(saved -> {
             if (original == null) {
-                homeworkList.add(saved);
-                if (!filteredList.contains(saved)) {
-                    clearFilters();
-                }
+                saveAndReload(() -> dao.addHomework(saved), saved, true);
             } else {
-                homeworkList.set(homeworkList.indexOf(original), saved);
+                saveAndReload(() -> dao.updateHomework(saved), saved, false);
             }
-            refreshAfterChange(saved);
         });
     }
 
@@ -298,17 +327,12 @@ public class Main extends Application {
         confirm.setHeaderText("确定删除《" + selected.getTitle() + "》吗？");
         confirm.setContentText(selected.getCourseName() + "　" + selected.getDeadline().format(DEADLINE_FORMAT));
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
-            homeworkList.remove(selected);
-            refreshAfterChange(null);
+            saveAndReload(() -> dao.deleteHomework(selected.getId()), null, false);
         }
     }
 
     private void toggleCompleted(Homework selected) {
-        selected.setCompleted(!selected.isCompleted());
-        // 普通 Java 对象没有属性通知，重新设置列表项以更新排序和筛选。
-        homeworkList.set(homeworkList.indexOf(selected), selected);
-        table.refresh();
-        refreshAfterChange(selected);
+        saveAndReload(() -> dao.updateCompleted(selected.getId(), !selected.isCompleted()), selected, false);
     }
 
     private HBox createActions() {

@@ -40,8 +40,12 @@ public class HomeworkActionsTest extends Application {
 
     @Override
     @SuppressWarnings("unchecked")
-    public void start(Stage stage) {
-        new Main().start(stage);
+    public void start(Stage stage) throws Exception {
+        var dir = java.nio.file.Files.createTempDirectory("homework-ui");
+        var file = dir.resolve("test.db");
+        dir.toFile().deleteOnExit();
+        file.toFile().deleteOnExit();
+        new Main(new HomeworkDAO(file)).start(stage);
         root = stage.getScene().getRoot();
         Platform.runLater(() -> {
             try {
@@ -53,7 +57,7 @@ public class HomeworkActionsTest extends Application {
                     save.fire();
                     require(pane.getScene().getWindow().isShowing());
                     ComboBox<String> course = (ComboBox<String>) pane.lookup(".combo-box");
-                    require(course.getItems().size() == 4);
+                    require(course.getItems().isEmpty());
                     course.getEditor().setText("  物理  ");
                     TextField title = (TextField) pane.getContent().lookup("GridPane > .text-field");
                     title.setText("实验");
@@ -63,7 +67,7 @@ public class HomeworkActionsTest extends Application {
                 require(table.getItems().size() == before + 1 && added.getCourseName().equals("物理"));
                 require(added.getDeadline().toLocalTime().toString().equals("23:59"));
                 button("标记完成").fire();
-                require(added.isCompleted());
+                require(table.getSelectionModel().getSelectedItem().isCompleted());
                 dialog("修改作业", pane -> {
                     TextField title = (TextField) pane.getContent().lookup("GridPane > .text-field");
                     require(title.getText().equals("实验"));
@@ -82,13 +86,15 @@ public class HomeworkActionsTest extends Application {
                 status.setValue("已完成");
                 table.getSelectionModel().select(edited);
                 button("恢复未完成").fire();
-                require(!edited.isCompleted() && !table.getItems().contains(edited));
+                require(table.getItems().isEmpty());
                 button("重置").fire();
-                table.getSelectionModel().select(edited);
+                Homework restored = table.getItems().getFirst();
+                require(restored.getId() == edited.getId() && !restored.isCompleted());
+                table.getSelectionModel().select(restored);
                 dialog("删除作业", pane -> ((Button) pane.lookupButton(ButtonType.CANCEL)).fire());
-                require(table.getItems().contains(edited));
+                require(table.getItems().contains(restored));
                 dialog("删除作业", pane -> ((Button) pane.lookupButton(ButtonType.OK)).fire());
-                require(table.getItems().size() == before && !table.getItems().contains(edited));
+                require(table.getItems().size() == before && !table.getItems().contains(restored));
                 System.out.println("PASS");
                 Platform.exit();
             } catch (Throwable ex) {
