@@ -1,0 +1,120 @@
+/* 控件和布局由 Main 创建，这里只设置外观。 */
+.root {
+    -fx-font-family: "Microsoft YaHei UI";
+    -fx-font-size: 14px;
+    -fx-background-color: #f4f6fb;
+    -fx-text-background-color: #23324c;
+    -fx-accent: #275ddd;
+    -fx-focus-color: #487aff;
+    -fx-faint-focus-color: transparent;
+}
+.main-window { -fx-padding: 22 26 24; }
+.title, .heading, .number {
+    -fx-text-fill: #142441;
+    -fx-font-weight: bold;
+}
+.title { -fx-font-size: 25px; -fx-padding: 0 14 0 0; }
+.date, .hint { -fx-text-fill: #63718a; }
+.heading { -fx-font-size: 18px; }
+.number { -fx-font-size: 24px; }
+.menu-button {
+    -fx-background-color: transparent;
+    -fx-padding: 3 5;
+}
+.menu-button:hover, .menu-button:showing, .menu-button:focused {
+    -fx-background-color: #e5ebf7;
+    -fx-background-radius: 6;
+}
+.menu-button > .arrow-button { -fx-padding: 0 6 0 0; }
+.menu-button .arrow, .combo-box .arrow { -fx-background-color: #66748b; }
+.menu-item { -fx-padding: 7 12; }
+
+/* 概览与表格共用四种状态色。 */
+.statistic, .toolbar, .actions {
+    -fx-alignment: center-left;
+    -fx-background-color: white;
+    -fx-border-color: #dfe5ef;
+}
+.statistic {
+    -fx-border-radius: 11;
+    -fx-background-radius: 11;
+    -fx-padding: 16 15;
+}
+.symbol {
+    -fx-alignment: center;
+    -fx-min-width: 36;
+    -fx-min-height: 36;
+    -fx-background-radius: 10;
+}
+.symbol SVGPath {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-text-fill;
+    -fx-stroke-width: 1.9;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+.badge, .preview {
+    -fx-font-size: 13px;
+    -fx-padding: 3 10;
+    -fx-background-radius: 5;
+}
+.preview { -fx-background-color: #f0f3f8; -fx-text-fill: #596b86; }
+.blue { -fx-text-fill: #225aca; -fx-background-color: #e9f0ff; }
+.red { -fx-text-fill: #bf3841; -fx-background-color: #ffebed; }
+.orange { -fx-text-fill: #aa5408; -fx-background-color: #fff1d9; }
+.green { -fx-text-fill: #0a8058; -fx-background-color: #ddf7ed; }
+
+/* 工具栏、表格和底部操作区共享外边框。 */
+.toolbar {
+    -fx-padding: 15 20;
+    -fx-background-radius: 12 12 0 0;
+    -fx-border-radius: 12 12 0 0;
+}
+.table-view, .table-view:focused {
+    -fx-background-color: white;
+    -fx-border-color: #dfe5ef;
+    -fx-border-width: 0 1;
+    -fx-padding: 0;
+    -fx-fixed-cell-size: 52;
+}
+.table-view .column-header-background, .table-view .column-header, .table-view .filler {
+    -fx-background-color: #f7f9fd;
+    -fx-pref-height: 40;
+}
+.table-view .column-header .label {
+    -fx-alignment: center-left;
+    -fx-padding: 0 0 0 20;
+    -fx-text-fill: #5a6982;
+    -fx-font-size: 13px;
+}
+.table-row-cell { -fx-background-color: white; -fx-padding: 0; }
+.table-row-cell:filled {
+    -fx-border-color: #ebeff5;
+    -fx-border-width: 0 0 1 0;
+}
+.table-row-cell:filled:hover { -fx-background-color: #f6f9ff; }
+.table-row-cell:filled:selected { -fx-background-color: #e5eeff; }
+.table-cell {
+    -fx-alignment: center-left;
+    -fx-text-fill: #20324d;
+    -fx-padding: 0 0 0 20;
+    -fx-border-color: transparent;
+}
+.actions {
+    -fx-padding: 16 20;
+    -fx-background-radius: 0 0 12 12;
+    -fx-border-radius: 0 0 12 12;
+}
+.button, .combo-box {
+    -fx-background-color: white;
+    -fx-border-color: #cfd8e7;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 6 14;
+    -fx-cursor: hand;
+}
+.combo-box { -fx-padding: 1 2; -fx-pref-width: 144; }
+.button:focused, .button:hover, .combo-box:hover, .combo-box:focused { -fx-border-color: #3571dc; }
+.button:disabled { -fx-opacity: 0.62; }
+.primary { -fx-text-fill: white; -fx-background-color: #265ed9; -fx-border-color: #265ed9; }
+.primary:hover { -fx-background-color: #194bb7; }
