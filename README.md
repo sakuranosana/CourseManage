@@ -8,7 +8,7 @@ CourseManage 是一款用 JavaFX 编写的桌面应用。打开程序就能看�
 
 ## 快速开始
 
-如果已经配置好 JDK 和 JavaFX，双击项目根目录的 [run.cmd](run.cmd) 即可启动。首次运行会自动创建空数据库，截图中的作业仅供演示。
+在 Windows x64 上配置好 JDK 21 后，双击项目根目录的 [run.cmd](run.cmd) 即可启动。首次运行会自动创建空数据库，截图中的作业仅供演示。
 
 ### 获取源码
 
@@ -21,18 +21,11 @@ Set-Location .\CourseManage
 
 ### 配置 Windows 环境
 
-项目已在 Windows 64 位环境下使用 JDK 26.0.1 和 JavaFX SDK 25.0.5.1 验证。仓库已包含 SQLite JDBC 3.49.1.0，无需单独安装数据库、Maven 或 Gradle。
+1. 安装 Windows x64 版 JDK 21，将其 `bin` 目录加入 `Path`。在 PowerShell 中运行 `java -version` 和 `javac -version`，确认两条命令都能显示版本号。
+2. 完整解压项目，双击 `run.cmd`。首次运行也无需联网或设置 `PATH_TO_FX`。
 
-1. 安装 JDK，将其 `bin` 目录加入 `Path`。在 PowerShell 中运行 `java -version` 和 `javac -version`，确认两条命令都能显示版本号。
-2. 解压 Windows 版 JavaFX SDK，保留完整目录。找到包含 `javafx.controls.jar` 的 `lib` 目录。
-3. 在包含 `run.cmd` 的项目根目录打开 PowerShell，把下面的示例路径换成上一步找到的目录后运行。
+项目包含 SQLite JDBC 3.49.1.0 和 [OpenJFX 21.0.6 Windows x64](https://download2.gluonhq.com/openjfx/21.0.6/openjfx-21.0.6_windows-x64_bin-sdk.zip) 的 base、graphics、controls 模块及对应动态库。脚本优先使用内置依赖。[许可证](lib/javafx/legal) · [对应源码](https://github.com/openjdk/jfx21u/tree/21.0.6%2B3)
 
-```powershell
-$env:PATH_TO_FX = 'C:\Java\javafx-sdk-25.0.5.1\lib'
-.\run.cmd
-```
-
-脚本会自动编译源码、复制界面样式并启动程序。上面的 `$env:PATH_TO_FX` 仅在当前 PowerShell 窗口生效。要在以后的会话中双击启动，请将同一路径保存为 Windows 用户环境变量 `PATH_TO_FX`。
 
 ## 管理作业
 
@@ -69,7 +62,7 @@ $env:PATH_TO_FX = 'C:\Java\javafx-sdk-25.0.5.1\lib'
 | 遇到的情况 | 检查方法 |
 | --- | --- |
 | 终端找不到 `javac` | 确认已安装完整 JDK，并将其 `bin` 目录加入 `Path`。重新打开 PowerShell 后执行 `javac -version`。 |
-| 脚本提示设置 `PATH_TO_FX` | 运行 `Test-Path "$env:PATH_TO_FX\javafx.controls.jar"`，结果应为 `True`。注意路径末尾的 `lib`。 |
+| JavaFX 加载失败 | 确认已完整解压 lib/javafx 下的 bin 和 lib 目录，并使用 Windows x64 版 JDK 21。 |
 | 找不到 SQLite JDBC 驱动 | 检查项目的 `lib` 目录中是否有 `sqlite-jdbc-3.49.1.0.jar`。如果只下载了源代码文件，请获取完整仓库。 |
 | 之前的作业没有显示 | 先点击“重置”清除筛选，再确认打开的是原项目目录里的 `run.cmd`。每份项目副本都有自己的 `data/homework.db`。 |
 

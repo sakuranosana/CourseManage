@@ -5,12 +5,12 @@ cd /d "%~dp0"
 
 if /i "%~1"=="test" goto test
 
-if not exist "%PATH_TO_FX%\javafx.controls.jar" set "PATH_TO_FX=%~dp0lib\javafx"
+if exist "%~dp0lib\javafx\lib\javafx.controls.jar" set "PATH_TO_FX=%~dp0lib\javafx\lib"
 for /d %%D in ("%~dp0javafx-sdk-*" "%~dp0..\javafx-sdk-*") do (
     if not exist "%PATH_TO_FX%\javafx.controls.jar" if exist "%%~fD\lib\javafx.controls.jar" set "PATH_TO_FX=%%~fD\lib"
 )
 if not exist "%PATH_TO_FX%\javafx.controls.jar" (
-    echo 请将 javafx-sdk-* 文件夹放在项目内或项目旁，或将 PATH_TO_FX 设置为 SDK 的 lib 目录。
+    echo 请完整解压项目，保留 lib\javafx 文件夹，或设置 PATH_TO_FX。
     goto failed
 )
 if not exist "lib\sqlite-jdbc-*.jar" (
